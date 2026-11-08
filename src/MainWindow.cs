@@ -39,6 +39,9 @@ namespace PCaJour
         readonly Button scanBtn, installBtn, restartBtn;
         public bool NoUpdate;
         readonly List<Item> items = new List<Item>();
+        readonly HashSet<string> ignored = Ignores.Load();
+        readonly Button hideBtn, copyBtn;
+        bool hideOk;
         Hardware hw;
         bool scanning;
 
@@ -77,7 +80,17 @@ namespace PCaJour
             head.Children.Add(right);
 
             status = Ui.Text("", 12, "Faint");
-            status.Margin = new Thickness(28, 0, 28, 8);
+            status.Margin = new Thickness(0, 0, 12, 0);
+            status.VerticalAlignment = VerticalAlignment.Center;
+            var statusRow = new Grid { Margin = new Thickness(28, 0, 28, 8) };
+            statusRow.ColumnDefinitions.Add(new ColumnDefinition());
+            statusRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            statusRow.Children.Add(status);
+            var tools = new StackPanel { Orientation = Orientation.Horizontal };
+            hideBtn = Action("Masquer ce qui est à jour", () => { hideOk = !hideOk; Render(); });
+            copyBtn = Action("Copier le rapport", CopyReport);
+            tools.Children.Add(hideBtn); tools.Children.Add(copyBtn);
+            Grid.SetColumn(tools, 1); statusRow.Children.Add(tools);
 
             var root = new Grid();
             root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
@@ -85,7 +98,7 @@ namespace PCaJour
             root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             root.RowDefinitions.Add(new RowDefinition());
             root.Children.Add(head);
-            Grid.SetRow(status, 1); root.Children.Add(status);
+            Grid.SetRow(statusRow, 1); root.Children.Add(statusRow);
             Grid.SetRow(bar, 2); root.Children.Add(bar);
             var scroll = new ScrollViewer { Content = list, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
             Grid.SetRow(scroll, 3); root.Children.Add(scroll);
@@ -109,7 +122,7 @@ namespace PCaJour
             if (scanning) return;
             scanning = true;
             items.Clear();
-            scanBtn.IsEnabled = false; installBtn.IsEnabled = false;
+            scanBtn.IsEnabled = false; installBtn.IsEnabled = false; copyBtn.IsEnabled = false;
             summary.Text = "Analyse en cours…";
             status.Text = "";
             bar.Value = 0;
@@ -128,24 +141,28 @@ namespace PCaJour
             }
             catch (Exception e) { status.Text = "Erreur : " + e.Message; }
             scanning = false;
-            scanBtn.IsEnabled = true;
+            scanBtn.IsEnabled = true; copyBtn.IsEnabled = true;
             bar.Value = 0;
             status.Text = "Analyse terminée à " + DateTime.Now.ToString("HH:mm") + ". Rien n'est installé sans ton clic.";
             Render();
             if (ScanFinished != null) ScanFinished();
         }
 
-        int Count(St s) { return items.Count(i => i.Status == s); }
+        bool IsIgnored(Item i) { return i.Status != St.Ok && ignored.Contains(i.Key); }
+        IEnumerable<Item> Active { get { return items.Where(i => !IsIgnored(i)); } }
+        int Count(St s) { return Active.Count(i => i.Status == s); }
 
         void Render()
         {
             list.Children.Clear();
-            foreach (var section in Sections.Order)
+            hideBtn.Content = hideOk ? "Tout afficher" : "Masquer ce qui est à jour";
+            var hidden = Active.Count(i => i.Status == St.Ok || i.Status == St.Info);
+            foreach (var section in Sections.Order.Concat(new[] { "Ignorés" }))
             {
-                var rows = items.Where(i => i.Section == section)
+                var rows = (section == "Ignorés" ? items.Where(IsIgnored) : Active.Where(i => i.Section == section && (!hideOk || (i.Status != St.Ok && i.Status != St.Info))))
                     .OrderBy(i => Rank(i.Status)).ThenBy(i => i.Title, StringComparer.CurrentCultureIgnoreCase).ToList();
                 if (rows.Count == 0) continue;
-                var h = Ui.Text(section, 15, "Text", FontWeights.SemiBold);
+                var h = Ui.Text(section == "Ignorés" ? "Ignorés (non comptés)" : section, 15, "Text", FontWeights.SemiBold);
                 h.Margin = new Thickness(2, 16, 0, 8);
                 list.Children.Add(h);
                 var card = new Border { Background = Ui.Res("Card"), CornerRadius = new CornerRadius(12) };
@@ -153,6 +170,12 @@ namespace PCaJour
                 for (int i = 0; i < rows.Count; i++) inner.Children.Add(Row(rows[i], i > 0));
                 card.Child = inner;
                 list.Children.Add(card);
+            }
+            if (hideOk && hidden > 0 && !scanning)
+            {
+                var note = Ui.Text(hidden + " élément" + (hidden > 1 ? "s" : "") + " à jour masqué" + (hidden > 1 ? "s" : "") + ".", 12.5, "Faint");
+                note.Margin = new Thickness(2, 16, 0, 0);
+                list.Children.Add(note);
             }
             RenderHeader();
         }
@@ -196,7 +219,7 @@ namespace PCaJour
 
         void UpdateInstallButton()
         {
-            int n = items.Count(i => i.Installable && i.Selected);
+            int n = Active.Count(i => i.Installable && i.Selected);
             installBtn.Content = n > 0 ? "Installer la sélection (" + n + ")" : "Installer la sélection";
             installBtn.IsEnabled = n > 0 && !scanning;
         }
@@ -269,6 +292,16 @@ namespace PCaJour
             var acts = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
             if (it.Help != null) acts.Children.Add(Action("Comment faire", () => MessageBox.Show(this, it.Help, it.Title, MessageBoxButton.OK, MessageBoxImage.Information)));
             if (it.LinkUrl != null) acts.Children.Add(Action(it.LinkText, () => Open(it.LinkUrl)));
+            if (it.Status != St.Ok && it.Status != St.Info)
+            {
+                bool off = ignored.Contains(it.Key);
+                acts.Children.Add(Action(off ? "Ne plus ignorer" : "Ignorer", () =>
+                {
+                    if (off) ignored.Remove(it.Key); else ignored.Add(it.Key);
+                    Ignores.Save(ignored);
+                    Render();
+                }));
+            }
             Grid.SetColumn(acts, 4); g.Children.Add(acts);
 
             return new Border { Child = g, BorderBrush = Ui.Res("Line"), BorderThickness = new Thickness(0, separator ? 1 : 0, 0, 0) };
@@ -287,9 +320,37 @@ namespace PCaJour
             catch (Exception e) { MessageBox.Show(this, "Impossible d'ouvrir : " + target + "\n\n" + e.Message, "PC à Jour"); }
         }
 
+        void CopyReport()
+        {
+            var sb = new System.Text.StringBuilder();
+            sb.AppendLine("PC à Jour " + AppInfo.Version + " · " + DateTime.Now.ToString("dd/MM/yyyy HH:mm"));
+            if (hw != null) sb.AppendLine(hw.Summary + "  ·  BIOS " + hw.BiosVersion);
+            sb.AppendLine(summary.Text);
+            foreach (var section in Sections.Order)
+            {
+                var rows = Active.Where(i => i.Section == section).OrderBy(i => Rank(i.Status)).ToList();
+                if (rows.Count == 0) continue;
+                sb.AppendLine().AppendLine("== " + section + " ==");
+                foreach (var i in rows)
+                {
+                    string v = i.Installed == null && i.Latest == null ? "" : "  [" + (i.Installed ?? "?") + (i.Latest != null && i.Latest != i.Installed ? " -> " + i.Latest : "") + "]";
+                    sb.AppendLine("- " + StatusText(i.Status) + " : " + i.Title + v);
+                    if (i.Status != St.Ok && !string.IsNullOrEmpty(i.Detail)) sb.AppendLine("    " + i.Detail.Replace("\n", " "));
+                }
+            }
+            var ign = items.Where(IsIgnored).ToList();
+            if (ign.Count > 0) sb.AppendLine().AppendLine("Ignorés : " + string.Join(", ", ign.Select(i => i.Title)));
+            try
+            {
+                Clipboard.SetText(sb.ToString());
+                status.Text = "Rapport copié : colle-le dans Discord ou dans un message avec Ctrl+V.";
+            }
+            catch (Exception e) { status.Text = "Copie impossible : " + e.Message; }
+        }
+
         async void InstallSelected()
         {
-            var chosen = items.Where(i => i.Installable && i.Selected).ToList();
+            var chosen = Active.Where(i => i.Installable && i.Selected).ToList();
             if (chosen.Count == 0) return;
             string text = chosen.Count + " mise(s) à jour vont être installées.\n\n"
                 + "Windows va demander l'autorisation administrateur. Ferme les applis concernées, sinon elles peuvent échouer. "
@@ -326,6 +387,31 @@ namespace PCaJour
             var enc = new System.Windows.Media.Imaging.PngBitmapEncoder();
             enc.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(rtb));
             using (var fs = System.IO.File.Create(path)) enc.Save(fs);
+        }
+    }
+
+    /// Éléments que l'utilisateur a choisi d'ignorer, gardés d'une analyse à l'autre.
+    public static class Ignores
+    {
+        static string FilePath
+        {
+            get { return System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "PCaJour", "ignores.txt"); }
+        }
+
+        public static HashSet<string> Load()
+        {
+            try { return new HashSet<string>(System.IO.File.ReadAllLines(FilePath).Where(l => l.Trim() != "")); }
+            catch { return new HashSet<string>(); }
+        }
+
+        public static void Save(HashSet<string> keys)
+        {
+            try
+            {
+                System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(FilePath));
+                System.IO.File.WriteAllLines(FilePath, keys.OrderBy(k => k));
+            }
+            catch { }
         }
     }
 

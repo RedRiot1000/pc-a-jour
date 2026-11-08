@@ -12,6 +12,7 @@ namespace PCaJour
         public string Help;               // bouton « Comment faire »
 
         public bool Installable { get { return Kind != null; } }
+        public string Key { get { return Section + "|" + Title; } }
         public string StatusName { get { return Status.ToString(); } }
 
         public Item(string section, string title, St status, string detail)
@@ -27,11 +28,12 @@ namespace PCaJour
     public static class Sections
     {
         public const string Windows = "Windows";
+        public const string Health = "Santé et sécurité";
         public const string Drivers = "Pilotes";
         public const string Firmware = "BIOS et composants";
         public const string Perf = "Réglages de performance";
         public const string Storage = "Disques";
         public const string Apps = "Applications";
-        public static readonly string[] Order = { Windows, Drivers, Firmware, Perf, Storage, Apps };
+        public static readonly string[] Order = { Windows, Health, Drivers, Firmware, Perf, Storage, Apps };
     }
 }

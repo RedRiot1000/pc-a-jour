@@ -18,6 +18,16 @@ UTILISATION
   2. Coche ce que tu veux mettre à jour, puis clique sur « Installer la sélection ».
      Windows demande alors l'autorisation administrateur.
   3. Pour le reste, les boutons ouvrent la bonne page ou le bon réglage.
+  4. « Ignorer » range un point que tu ne veux pas traiter : il n'est plus
+     compté. « Masquer ce qui est à jour » ne garde que ce qui demande une action.
+  5. « Copier le rapport » copie le résultat : colle-le dans Discord pour
+     demander de l'aide.
+
+CE QUE L'APPLI SURVEILLE AUSSI
+  Les plantages du pilote graphique, les écrans bleus, les cartes réseau qui
+  plantent, les disques qui fatiguent (sur les 14 derniers jours), l'antivirus,
+  les programmes lancés au démarrage et certains logiciels gourmands en
+  arrière-plan (Wallpaper Engine, statistiques AMD).
 
 CE QUI SE FAIT À LA MAIN
   - Le BIOS : un flash raté peut empêcher le PC de démarrer. Le bouton
