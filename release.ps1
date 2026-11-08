@@ -15,6 +15,9 @@ $v = $v -replace 'AssemblyVersion\("[^"]*"\)', "AssemblyVersion(`"$Version`")" `
 
 & (Join-Path $here 'build.ps1')
 
+# git écrit ses avertissements sur stderr : ce ne sont pas des erreurs
+$ErrorActionPreference = 'Continue'
+
 git add -A
 if ($Notes -eq "") { $Notes = "Version $Version" }
 git commit -m "Version $Version" -m $Notes | Out-Null
