@@ -55,12 +55,11 @@ namespace PCaJour
                 res.Add(new Item(Sections.Health, "Écrans bleus", St.Ok, "Aucun depuis " + Days + " jours."));
 
             bool quiet = true;
-            var power = Events("Provider[@Name='Microsoft-Windows-Kernel-Power'] and EventID=41");
-            if (power.Count > 0)
+            var stops = Freeze.ReadStops(Days);
+            if (stops.Count > 0)
             {
                 quiet = false;
-                res.Add(new Item(Sections.Health, "Arrêts brutaux", St.Check,
-                    "Le PC s'est éteint sans arrêt normal " + When(power) + " : coupure de courant, plantage ou bouton maintenu. Si tu n'as rien fait, surveille l'alimentation et les températures."));
+                res.Add(Freeze.ToItem(Freeze.Diagnose(stops, Freeze.ReadSigns(Days)), Days));
             }
 
             var whea = Events("Provider[@Name='Microsoft-Windows-WHEA-Logger'] and (Level=1 or Level=2 or Level=3)");
@@ -90,6 +89,16 @@ namespace PCaJour
             catch { }
 
             // 153 : Windows a dû recommencer une lecture, ça a fini par marcher. Les autres : vraies erreurs.
+            // 129 : le disque n'a pas répondu et Windows a dû le relancer (image figée pendant ce temps)
+            var hung = Events("EventID=129").Where(e => Freeze.Kind(new Ev(e.TimeCreated ?? DateTime.MinValue, e.ProviderName, e.Id)) == "disk").ToList();
+            if (hung.Count > 0)
+            {
+                quiet = false;
+                res.Add(new Item(Sections.Health, "Disque qui ne répond plus par moments", St.Tune,
+                    "Un disque a cessé de répondre et Windows a dû le relancer " + When(hung) + ". Pendant ce temps le PC se fige. Sauvegarde ce qui compte, mets à jour le firmware du SSD, et sur un disque SATA change le câble.")
+                    .Link("Observateur", "eventvwr.msc").WithHelp(Freeze.Help));
+            }
+
             var disk = Events("(Provider[@Name='disk'] and (EventID=7 or EventID=11 or EventID=51 or EventID=153)) or (Provider[@Name='Ntfs'] and EventID=55) or (Provider[@Name='stornvme'] and EventID=11)");
             foreach (var g in disk.GroupBy(e => DiskNumber(e)))
             {

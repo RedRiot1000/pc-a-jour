@@ -25,6 +25,10 @@ namespace PCaJour
             int json = a.IndexOf("--scan-json");
             if (json >= 0) { ScanToJson(a[json + 1]); return; }
 
+            // --freeze-test fichier : teste le diagnostic des blocages (sans fenêtre)
+            int frz = a.IndexOf("--freeze-test");
+            if (frz >= 0) { Freeze.Test(a[frz + 1]); return; }
+
             // --page-test fichier fabricant modèle fabricantCarte carte portable(0/1) : teste le lien BIOS
             int page = a.IndexOf("--page-test");
             if (page >= 0)
